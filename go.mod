@@ -1,6 +1,6 @@
 module github.com/reqfleet/replay
 
-go 1.26.11
+go 1.26.12
 
 require (
 	github.com/goccy/go-yaml v1.19.2
