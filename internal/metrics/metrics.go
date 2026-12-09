@@ -2,22 +2,20 @@ package metrics
 
 import (
 	"net/http"
-	"os"
 	runtimemetrics "runtime/metrics"
 	"sync"
 	"time"
 
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/promhttp"
-	"github.com/reqfleet/containerstats"
+	"github.com/reqfleet/engine-sdk/containerstats"
 	"github.com/reqfleet/replay/config"
 )
 
 const (
-	cgroupV2ControllersPath = "/sys/fs/cgroup/cgroup.controllers"
-	hostCPUTotalMetric      = "/cpu/classes/total:cpu-seconds"
-	hostCPUIdleMetric       = "/cpu/classes/idle:cpu-seconds"
-	hostMemoryAllocMetric   = "/memory/classes/heap/objects:bytes"
+	hostCPUTotalMetric    = "/cpu/classes/total:cpu-seconds"
+	hostCPUIdleMetric     = "/cpu/classes/idle:cpu-seconds"
+	hostMemoryAllocMetric = "/memory/classes/heap/objects:bytes"
 )
 
 type Registry struct {
@@ -212,7 +210,6 @@ type runtimeMetricsCollector struct {
 	readHostMemory       func() uint64
 	readHostCPU          func() (float64, bool)
 	interval             time.Duration
-	cpuUsageUnit         time.Duration
 	previousCPUUsage     uint64
 	cpuInitialized       bool
 	previousHostCPUUsage float64
@@ -232,7 +229,6 @@ func newRuntimeMetricsCollector(interval time.Duration) *runtimeMetricsCollector
 		readHostMemory:      readHostMemoryAlloc,
 		readHostCPU:         readHostCPUSeconds,
 		interval:            interval,
-		cpuUsageUnit:        detectContainerCPUUsageUnit(),
 	}
 }
 
@@ -258,7 +254,7 @@ func (c *runtimeMetricsCollector) cpuUsage() (float64, bool) {
 		return 0, false
 	}
 
-	used := calculateCPUUsage(cpuUsage, c.previousCPUUsage, c.interval, c.cpuUsageUnit)
+	used := calculateCPUUsage(cpuUsage, c.previousCPUUsage, c.interval)
 	c.previousCPUUsage = cpuUsage
 	return used, true
 }
@@ -288,17 +284,14 @@ func (c *runtimeMetricsCollector) memoryUsage() uint64 {
 	return memory
 }
 
-func calculateCPUUsage(cpuUsage, previousCPUUsage uint64, interval, usageUnit time.Duration) float64 {
+func calculateCPUUsage(cpuUsage, previousCPUUsage uint64, interval time.Duration) float64 {
 	if interval <= 0 {
 		interval = time.Second
-	}
-	if usageUnit <= 0 {
-		usageUnit = time.Microsecond
 	}
 	if cpuUsage < previousCPUUsage {
 		return 0
 	}
-	return float64(cpuUsage-previousCPUUsage) * float64(usageUnit) / float64(interval)
+	return float64(cpuUsage-previousCPUUsage) * float64(time.Microsecond) / float64(interval)
 }
 
 func calculateCPUUsageSeconds(cpuUsage, previousCPUUsage float64, interval time.Duration) float64 {
@@ -306,13 +299,6 @@ func calculateCPUUsageSeconds(cpuUsage, previousCPUUsage float64, interval time.
 		interval = time.Second
 	}
 	return (cpuUsage - previousCPUUsage) / interval.Seconds()
-}
-
-func detectContainerCPUUsageUnit() time.Duration {
-	if _, err := os.Stat(cgroupV2ControllersPath); err == nil {
-		return time.Microsecond
-	}
-	return time.Nanosecond
 }
 
 func readHostMemoryAlloc() uint64 {
