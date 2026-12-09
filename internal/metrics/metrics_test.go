@@ -245,7 +245,6 @@ func TestStartRuntimeCollectionRecordsInitialSnapshot(t *testing.T) {
 		readHostCPU: func() (float64, bool) {
 			return 0, true
 		},
-		cpuUsageUnit: time.Microsecond,
 	}
 
 	stop := r.startRuntimeCollection(commonLabelValues, 10*time.Millisecond, collector)
@@ -279,7 +278,6 @@ func TestRuntimeMetricsCollectorSnapshot(t *testing.T) {
 		hostCPU             []float64
 		hostCPUOK           []bool
 		hostMemory          uint64
-		cpuUsageUnit        time.Duration
 		wantCPU             []float64
 		wantSetCPU          []bool
 		wantMemory          float64
@@ -290,7 +288,6 @@ func TestRuntimeMetricsCollectorSnapshot(t *testing.T) {
 			name:            "container_stats_available",
 			containerCPU:    []uint64{1000, 3_501_000},
 			containerMemory: 34,
-			cpuUsageUnit:    time.Microsecond,
 			hostCPU:         []float64{8},
 			hostMemory:      1024,
 			wantCPU:         []float64{0, 3.5},
@@ -301,7 +298,6 @@ func TestRuntimeMetricsCollectorSnapshot(t *testing.T) {
 			name:            "initial_zero_cpu_usage",
 			containerCPU:    []uint64{0, 3_500_000},
 			containerMemory: 34,
-			cpuUsageUnit:    time.Microsecond,
 			hostCPU:         []float64{8},
 			hostMemory:      1024,
 			wantCPU:         []float64{0, 3.5},
@@ -336,7 +332,6 @@ func TestRuntimeMetricsCollectorSnapshot(t *testing.T) {
 			containerCPU:     []uint64{1_000, 3_501_000, 0, 10_501_000},
 			containerCPUErr:  []error{nil, nil, errCgroupUnavailable, nil},
 			containerMemory:  2048,
-			cpuUsageUnit:     time.Microsecond,
 			hostCPU:          []float64{0},
 			hostMemory:       1024,
 			wantCPU:          []float64{0, 3.5, 0, 0},
@@ -361,7 +356,6 @@ func TestRuntimeMetricsCollectorSnapshot(t *testing.T) {
 			containerCPU:     []uint64{0, 0, 10_000, 0},
 			containerCPUErr:  []error{errCgroupUnavailable, errCgroupUnavailable, nil, errCgroupUnavailable},
 			containerMemory:  2048,
-			cpuUsageUnit:     time.Microsecond,
 			hostCPU:          []float64{0, 3.5, 10.5},
 			hostMemory:       1024,
 			wantCPU:          []float64{0, 3.5, 0, 0},
@@ -418,8 +412,7 @@ func TestRuntimeMetricsCollectorSnapshot(t *testing.T) {
 					}
 					return value, true
 				},
-				interval:     time.Second,
-				cpuUsageUnit: tt.cpuUsageUnit,
+				interval: time.Second,
 			}
 
 			for i := range tt.wantCPU {
@@ -450,23 +443,13 @@ func TestCalculateCPUUsage(t *testing.T) {
 		cpuUsage         uint64
 		previousCPUUsage uint64
 		interval         time.Duration
-		usageUnit        time.Duration
 		want             float64
 	}{
 		{
-			name:             "cgroup_v2_microseconds",
+			name:             "one_second_interval",
 			cpuUsage:         3_501_000,
 			previousCPUUsage: 1_000,
 			interval:         time.Second,
-			usageUnit:        time.Microsecond,
-			want:             3.5,
-		},
-		{
-			name:             "cgroup_v1_nanoseconds",
-			cpuUsage:         3_501_000_000,
-			previousCPUUsage: 1_000_000,
-			interval:         time.Second,
-			usageUnit:        time.Nanosecond,
 			want:             3.5,
 		},
 		{
@@ -474,7 +457,6 @@ func TestCalculateCPUUsage(t *testing.T) {
 			cpuUsage:         10_000_000,
 			previousCPUUsage: 0,
 			interval:         5 * time.Second,
-			usageUnit:        time.Microsecond,
 			want:             2,
 		},
 		{
@@ -482,16 +464,15 @@ func TestCalculateCPUUsage(t *testing.T) {
 			cpuUsage:         1_000,
 			previousCPUUsage: 3_501_000,
 			interval:         time.Second,
-			usageUnit:        time.Microsecond,
 			want:             0,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			got := calculateCPUUsage(tt.cpuUsage, tt.previousCPUUsage, tt.interval, tt.usageUnit)
+			got := calculateCPUUsage(tt.cpuUsage, tt.previousCPUUsage, tt.interval)
 			if got != tt.want {
-				t.Errorf("calculateCPUUsage(%d, %d, %s, %s) = %v, want %v", tt.cpuUsage, tt.previousCPUUsage, tt.interval, tt.usageUnit, got, tt.want)
+				t.Errorf("calculateCPUUsage(%d, %d, %s) = %v, want %v", tt.cpuUsage, tt.previousCPUUsage, tt.interval, got, tt.want)
 			}
 		})
 	}
